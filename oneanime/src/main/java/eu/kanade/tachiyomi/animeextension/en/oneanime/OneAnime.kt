@@ -24,7 +24,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import rx.Observable
 import java.security.MessageDigest
@@ -73,10 +75,10 @@ class OneAnime : AnimeHttpSource() {
     }
 
     override fun headersBuilder(): Headers.Builder = super.headersBuilder()
-        .add("User-Agent", USER_AGENT)
-        .add("Referer", "$baseUrl/")
-        .add("Origin", baseUrl)
-        .add("Accept", "application/json")
+        .set("User-Agent", USER_AGENT)
+        .set("Referer", "$baseUrl/")
+        .set("Origin", baseUrl)
+        .set("Accept", "application/json")
 
     // ============================== Popular ===============================
 
@@ -244,6 +246,10 @@ class OneAnime : AnimeHttpSource() {
         val playable = rawEpisodes.filter { it.sub == true || it.dub == true }
         val selected = if (playable.isNotEmpty()) playable else rawEpisodes
 
+        if (selected.isEmpty()) {
+            return fallbackEpisodesFromAniList(anilistId)
+        }
+
         return selected.mapNotNull { ep ->
             val num = ep.number ?: return@mapNotNull null
             val epStr = formatEpisodeNumber(num)
@@ -337,6 +343,48 @@ class OneAnime : AnimeHttpSource() {
 
         return futures.mapNotNull { f ->
             runCatching { f.get(20, TimeUnit.SECONDS) }.getOrNull()
+        }
+    }
+
+    private fun fallbackEpisodesFromAniList(anilistId: Int): List<SEpisode> {
+        val apiHeaders = headersBuilder().set("Referer", "$baseUrl/watch/$anilistId").build()
+        val hasEp1 = fetchZenEmbed(anilistId, "1", "ZenV2", apiHeaders) != null ||
+            fetchZenEmbed(anilistId, "1", "Zen", apiHeaders) != null
+        if (!hasEp1) return emptyList()
+
+        val payload = """{"query":"query(${'$'}id:Int){Media(id:${'$'}id,type:ANIME){status episodes nextAiringEpisode{episode}}}","variables":{"id":$anilistId}}"""
+        val req = Request.Builder()
+            .url("https://graphql.anilist.co")
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", "application/json")
+            .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+
+        val count = runCatching {
+            fastClient.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@use 0
+                val media = json.parseToJsonElement(res.body?.string().orEmpty())
+                    .jsonObject["data"]?.jsonObject
+                    ?.get("Media") as? JsonObject ?: return@use 0
+                val nextEp = (media["nextAiringEpisode"] as? JsonObject)
+                    ?.get("episode")?.jsonPrimitive?.intOrNull
+                val totalEps = media["episodes"]?.jsonPrimitive?.intOrNull
+                when {
+                    nextEp != null && nextEp > 1 -> nextEp - 1
+                    totalEps != null && totalEps > 0 -> totalEps
+                    else -> 0
+                }
+            }
+        }.getOrDefault(0).coerceAtMost(2000)
+
+        if (count <= 0) return emptyList()
+
+        return (count downTo 1).map { num ->
+            SEpisode.create().apply {
+                name = "Episode $num"
+                episode_number = num.toFloat()
+                url = "$anilistId|$num"
+            }
         }
     }
 
