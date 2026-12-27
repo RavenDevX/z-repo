@@ -27,7 +27,7 @@ jobs:
           gradle-version: "8.9"
 
       - name: Build Debug APKs
-        run: gradle :anipm:assembleDebug :reanime:assembleDebug :anikoto:assembleDebug :justanime:assembleDebug :anikage:assembleDebug :animeheaven:assembleDebug :animefrenzy:assembleDebug :animegg:assembleDebug --stacktrace
+        run: gradle :anipm:assembleDebug :reanime:assembleDebug :anikoto:assembleDebug :justanime:assembleDebug :anikage:assembleDebug :animeheaven:assembleDebug :animefrenzy:assembleDebug :animegg:assembleDebug :oneanime:assembleDebug --stacktrace
 
       - name: Prepare Z Repo output
         run: |
@@ -41,6 +41,7 @@ jobs:
           cp animeheaven/build/outputs/apk/debug/*.apk repo-output/apk/zrepo-en.animeheaven-beta-v1.apk
           cp animefrenzy/build/outputs/apk/debug/*.apk repo-output/apk/zrepo-en.animefrenzy-beta-v2.apk
           cp animegg/build/outputs/apk/debug/*.apk repo-output/apk/zrepo-en.animegg-beta-v2.apk
+          cp oneanime/build/outputs/apk/debug/*.apk repo-output/apk/zrepo-en.oneanime-beta-v1.apk
           cp anipm/src/main/res/mipmap-xxxhdpi/ic_launcher.png repo-output/icon/eu.kanade.tachiyomi.animeextension.en.anipm.png
           cp reanime/src/main/res/mipmap-xxxhdpi/ic_launcher.png repo-output/icon/eu.kanade.tachiyomi.animeextension.en.reanime.png
           cp anikoto/src/main/res/mipmap-xxxhdpi/ic_launcher.png repo-output/icon/eu.kanade.tachiyomi.animeextension.en.anikoto.png
@@ -49,6 +50,7 @@ jobs:
           cp animeheaven/src/main/res/mipmap-xxxhdpi/ic_launcher.png repo-output/icon/eu.kanade.tachiyomi.animeextension.en.animeheaven.png
           cp animefrenzy/src/main/res/mipmap-xxxhdpi/ic_launcher.png repo-output/icon/eu.kanade.tachiyomi.animeextension.en.animefrenzy.png
           cp animegg/src/main/res/mipmap-xxxhdpi/ic_launcher.png repo-output/icon/eu.kanade.tachiyomi.animeextension.en.animegg.png
+          cp oneanime/src/main/res/mipmap-xxxhdpi/ic_launcher.png repo-output/icon/eu.kanade.tachiyomi.animeextension.en.oneanime.png
           cat << 'EOF' > repo-output/index.min.json
           [
             {"name":"Z Repo: AniPM","pkg":"eu.kanade.tachiyomi.animeextension.en.anipm","apk":"zrepo-en.anipm-beta-v15.apk","lang":"en","code":15,"version":"1.0-beta.15","nsfw":0,"sources":[{"name":"AniPM","lang":"en","id":"anipm","baseUrl":"https://anipm.pk"}]},
@@ -58,7 +60,8 @@ jobs:
             {"name":"Z Repo: Anikage","pkg":"eu.kanade.tachiyomi.animeextension.en.anikage","apk":"zrepo-en.anikage-beta-v1.apk","lang":"en","code":1,"version":"1.0-beta.1","nsfw":0,"sources":[{"name":"Anikage","lang":"en","id":"anikage","baseUrl":"https://anikage.cc"}]},
             {"name":"Z Repo: AnimeHeaven","pkg":"eu.kanade.tachiyomi.animeextension.en.animeheaven","apk":"zrepo-en.animeheaven-beta-v1.apk","lang":"en","code":1,"version":"1.0-beta.1","nsfw":0,"sources":[{"name":"AnimeHeaven","lang":"en","id":"animeheaven","baseUrl":"https://animeheaven.me"}]},
             {"name":"Z Repo: AnimeFrenzy","pkg":"eu.kanade.tachiyomi.animeextension.en.animefrenzy","apk":"zrepo-en.animefrenzy-beta-v2.apk","lang":"en","code":2,"version":"1.0-beta.2","nsfw":0,"sources":[{"name":"AnimeFrenzy","lang":"en","id":"animefrenzy","baseUrl":"https://animefrenzy.cc"}]},
-            {"name":"Z Repo: AnimeGG","pkg":"eu.kanade.tachiyomi.animeextension.en.animegg","apk":"zrepo-en.animegg-beta-v2.apk","lang":"en","code":2,"version":"1.0-beta.2","nsfw":0,"sources":[{"name":"AnimeGG","lang":"en","id":"animegg","baseUrl":"https://www.animegg.org"}]}
+            {"name":"Z Repo: AnimeGG","pkg":"eu.kanade.tachiyomi.animeextension.en.animegg","apk":"zrepo-en.animegg-beta-v2.apk","lang":"en","code":2,"version":"1.0-beta.2","nsfw":0,"sources":[{"name":"AnimeGG","lang":"en","id":"animegg","baseUrl":"https://www.animegg.org"}]},
+            {"name":"Z Repo: 1Anime","pkg":"eu.kanade.tachiyomi.animeextension.en.oneanime","apk":"zrepo-en.oneanime-beta-v1.apk","lang":"en","code":1,"version":"1.0-beta.1","nsfw":0,"sources":[{"name":"1Anime","lang":"en","id":"oneanime","baseUrl":"https://1anime.app"}]}
           ]
           EOF
 
