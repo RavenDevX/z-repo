@@ -144,15 +144,23 @@ class AnimeFrenzy : AnimeHttpSource() {
         }.getOrNull() ?: return AnimesPage(emptyList(), false)
 
         val arr = root["data"] as? JsonArray ?: return AnimesPage(emptyList(), false)
+        val anilistIdFromCover = Regex("""/bx?(\d+)-""")
         val items = arr.mapNotNull { el ->
             val obj = el as? JsonObject ?: return@mapNotNull null
-            val id = (obj["id"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
             val title = (obj["title_english"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
                 ?: (obj["title"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
                 ?: return@mapNotNull null
             val jpg = (obj["images"] as? JsonObject)?.get("jpg") as? JsonObject
             val cover = (jpg?.get("large_image_url") as? JsonPrimitive)?.contentOrNull
                 ?: (jpg?.get("image_url") as? JsonPrimitive)?.contentOrNull
+            val rawId = (obj["id"] as? JsonPrimitive)?.intOrNull ?: 0
+            val id = if (rawId > 0) {
+                rawId
+            } else {
+                cover?.let { anilistIdFromCover.find(it)?.groupValues?.getOrNull(1)?.toIntOrNull() }
+                    ?.takeIf { it > 0 }
+                    ?: return@mapNotNull null
+            }
             SAnime.create().apply {
                 this.url = id.toString()
                 this.title = title
