@@ -552,7 +552,7 @@ class OneAnime : AnimeHttpSource() {
             "Most Episodes",
         ),
     ) {
-        private val values = arrayOf(
+        private val sortValues = arrayOf(
             "POPULARITY_DESC",
             "TRENDING_DESC",
             "SCORE_DESC",
@@ -563,31 +563,31 @@ class OneAnime : AnimeHttpSource() {
             "START_DATE_ASC",
             "EPISODES_DESC",
         )
-        fun selectedValue(): String = values[state]
+        fun selectedValue(): String = sortValues[state]
     }
 
     private class FormatFilter : AnimeFilter.Select<String>(
         "Format",
         arrayOf("Any", "TV", "TV Short", "Movie", "Special", "OVA", "ONA", "Music"),
     ) {
-        private val values = arrayOf(null, "TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC")
-        fun selectedValue(): String? = values[state]
+        private val formatValues = arrayOf(null, "TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC")
+        fun selectedValue(): String? = formatValues[state]
     }
 
     private class StatusFilter : AnimeFilter.Select<String>(
         "Status",
         arrayOf("Any", "Releasing", "Finished", "Not Yet Released", "Cancelled"),
     ) {
-        private val values = arrayOf(null, "RELEASING", "FINISHED", "NOT_YET_RELEASED", "CANCELLED")
-        fun selectedValue(): String? = values[state]
+        private val statusValues = arrayOf(null, "RELEASING", "FINISHED", "NOT_YET_RELEASED", "CANCELLED")
+        fun selectedValue(): String? = statusValues[state]
     }
 
     private class SeasonFilter : AnimeFilter.Select<String>(
         "Season",
         arrayOf("Any", "Winter", "Spring", "Summer", "Fall"),
     ) {
-        private val values = arrayOf(null, "WINTER", "SPRING", "SUMMER", "FALL")
-        fun selectedValue(): String? = values[state]
+        private val seasonValues = arrayOf(null, "WINTER", "SPRING", "SUMMER", "FALL")
+        fun selectedValue(): String? = seasonValues[state]
     }
 
     private class YearFilter : AnimeFilter.Text("Year (e.g. 2026)")
@@ -596,8 +596,8 @@ class OneAnime : AnimeHttpSource() {
         "Audio",
         arrayOf("Any", "Sub", "Dub", "Sub & Dub"),
     ) {
-        private val values = arrayOf("any", "sub", "dub", "both")
-        fun selectedValue(): String = values[state]
+        private val audioValues = arrayOf("any", "sub", "dub", "both")
+        fun selectedValue(): String = audioValues[state]
     }
 
     private class GenreCheckBox(name: String) : AnimeFilter.CheckBox(name)
