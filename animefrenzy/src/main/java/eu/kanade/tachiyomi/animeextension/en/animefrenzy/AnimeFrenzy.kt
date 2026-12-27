@@ -242,6 +242,7 @@ class AnimeFrenzy : AnimeHttpSource() {
 
     override fun animeDetailsRequest(anime: SAnime): Request {
         val id = extractId(anime.url)
+        require(id > 0) { "Invalid AnimeFrenzy anime ID: '${anime.url}'" }
         val query = """
             query (${'$'}id: Int) {
               Media(id: ${'$'}id, type: ANIME) {
@@ -278,7 +279,7 @@ class AnimeFrenzy : AnimeHttpSource() {
         }.getOrNull() ?: return SAnime.create()
         val media = (root["data"] as? JsonObject)?.get("Media") as? JsonObject ?: return SAnime.create()
 
-        val id = (media["id"] as? JsonPrimitive)?.intOrNull ?: 0
+        val id = (media["id"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 } ?: return SAnime.create()
         val titleObj = media["title"] as? JsonObject
         val title = (titleObj?.get("english") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
             ?: (titleObj?.get("romaji") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
@@ -313,6 +314,7 @@ class AnimeFrenzy : AnimeHttpSource() {
     override fun episodeListRequest(anime: SAnime): Request {
         DomainResolver.ensureLoaded()
         val id = extractId(anime.url)
+        require(id > 0) { "Invalid AnimeFrenzy anime ID: '${anime.url}'" }
         return GET("$baseUrl/api/meta-episodes/$id", headers)
     }
 
@@ -542,8 +544,10 @@ class AnimeFrenzy : AnimeHttpSource() {
         val masterUrl = String(cipher.doFinal(decodeBase64(encVidB64)), Charsets.UTF_8).trim()
         if (!masterUrl.startsWith("https://")) return null
 
-        val proxyUrl = M3u8Proxy.register(masterUrl, mixedResult.playlistKey, streamHeaders)
-        val tracks = parseFlixSubtitles(data, slots)
+        val streamId = M3u8Proxy.register(masterUrl, mixedResult.playlistKey, streamHeaders)
+        val proxyUrl = M3u8Proxy.masterUrl(streamId, masterUrl)
+        val fallbackSubHost = (slot(slots, "subtitle_fallback_host") as? JsonPrimitive)?.contentOrNull
+        val tracks = parseFlixSubtitles(data, slots, streamId, fallbackSubHost)
         val audioType = (slot(slots, "audio_type") as? JsonPrimitive)?.contentOrNull.orEmpty()
         val titleHint = (slot(slots, "video_title") as? JsonPrimitive)?.contentOrNull.orEmpty()
         val resPart = Regex("""(\d{3,4}p)""").find(titleHint)?.groupValues?.getOrNull(1) ?: "HD"
@@ -562,11 +566,16 @@ class AnimeFrenzy : AnimeHttpSource() {
         )
     }
 
-    private fun parseFlixSubtitles(data: JsonArray, slots: JsonObject): List<Track> {
+    private fun parseFlixSubtitles(
+        data: JsonArray,
+        slots: JsonObject,
+        streamId: String,
+        fallbackSubHost: String?,
+    ): List<Track> {
         val subsIdx = (slots["subtitles"] as? JsonPrimitive)?.intOrNull ?: return emptyList()
         val subsArr = data.getOrNull(subsIdx) as? JsonArray ?: return emptyList()
 
-        data class SubItem(val track: Track, val isDefault: Boolean, val isEnglish: Boolean)
+        data class SubItem(val track: Track, val isDefault: Boolean, val isEnglish: Boolean, val isBitmap: Boolean)
 
         fun resolveStr(obj: JsonObject, key: String): String? {
             val idx = (obj[key] as? JsonPrimitive)?.intOrNull ?: return null
@@ -580,15 +589,20 @@ class AnimeFrenzy : AnimeHttpSource() {
             return (data[idx] as? JsonPrimitive)?.booleanOrNull == true
         }
 
-        return subsArr.mapNotNull { el ->
+        val items = subsArr.mapNotNull { el ->
             val idx = (el as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
             val obj = data.getOrNull(idx) as? JsonObject ?: return@mapNotNull null
             val url = resolveStr(obj, "url")?.takeIf { it.startsWith("http") } ?: return@mapNotNull null
             val label = resolveStr(obj, "language")?.takeIf { it.isNotBlank() } ?: "Subtitle"
             val isDefault = resolveBool(obj, "default")
             val isEnglish = label.contains("english", ignoreCase = true)
-            SubItem(Track(url, label), isDefault, isEnglish)
-        }.sortedWith(
+            val isBitmap = url.substringBefore('?').lowercase().endsWith(".sup")
+            val proxiedUrl = M3u8Proxy.registerSubtitle(streamId, url, fallbackSubHost)
+            SubItem(Track(proxiedUrl, label), isDefault, isEnglish, isBitmap)
+        }
+
+        val filtered = if (items.any { !it.isBitmap }) items.filter { !it.isBitmap } else items
+        return filtered.sortedWith(
             compareByDescending<SubItem> { it.isDefault }
                 .thenByDescending { it.isEnglish },
         ).map { it.track }

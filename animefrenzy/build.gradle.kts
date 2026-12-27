@@ -12,8 +12,8 @@ android {
         applicationId = "eu.kanade.tachiyomi.animeextension.en.animefrenzy"
         minSdk = 21
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0-beta.1"
+        versionCode = 2
+        versionName = "1.0-beta.2"
 
         manifestPlaceholders += mapOf(
             "appName" to "Z Repo: AnimeFrenzy",

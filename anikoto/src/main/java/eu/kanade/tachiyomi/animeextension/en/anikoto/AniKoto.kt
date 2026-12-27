@@ -17,12 +17,12 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import okhttp3.Response
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import java.net.URLEncoder
-import java.util.Base64
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -128,8 +128,19 @@ class AniKoto : AnimeHttpSource() {
         val img = selectFirst("div.poster img, img")?.let { it.attr("data-src").ifBlank { it.attr("src") } }
         return SAnime.create().apply {
             title = titleText
-            url = if (href.startsWith("http")) href.removePrefix(baseUrl) else href
-            thumbnail_url = img?.let { if (it.startsWith("http")) it else "$baseUrl$it" }
+            url = if (href.startsWith("http")) {
+                href.toHttpUrlOrNull()?.encodedPath?.takeIf { it.isNotBlank() } ?: href.removePrefix(baseUrl)
+            } else {
+                href
+            }
+            thumbnail_url = img?.let {
+                when {
+                    it.startsWith("http") -> it
+                    it.startsWith("//") -> "https:$it"
+                    it.startsWith("/") -> "$baseUrl$it"
+                    else -> "$baseUrl/$it"
+                }
+            }
         }
     }
 
@@ -330,9 +341,7 @@ class AniKoto : AnimeHttpSource() {
 
         fun tryDecrypt(keySeed: String, ivSeed: String): String? {
             val plain = runCatching {
-                var b64 = enc.replace('-', '+').replace('_', '/')
-                while (b64.length % 4 != 0) b64 += "="
-                val cipherBytes = Base64.getDecoder().decode(b64)
+                val cipherBytes = decodeBase64(enc)
                 val keyBytes = ByteArray(32).also {
                     val sb = keySeed.toByteArray(Charsets.UTF_8)
                     System.arraycopy(sb, 0, it, 0, minOf(32, sb.size))
@@ -489,5 +498,39 @@ class AniKoto : AnimeHttpSource() {
     ) {
         private val statusValues = arrayOf("", "currently-airing", "finished-airing")
         fun selectedValue(): String = statusValues[state]
+    }
+
+    companion object {
+        private val B64_TABLE = IntArray(128) { -1 }.apply {
+            for (c in 'A'..'Z') this[c.code] = c - 'A'
+            for (c in 'a'..'z') this[c.code] = c - 'a' + 26
+            for (c in '0'..'9') this[c.code] = c - '0' + 52
+            this['+'.code] = 62
+            this['/'.code] = 63
+            this['-'.code] = 62
+            this['_'.code] = 63
+        }
+
+        private fun decodeBase64(input: String): ByteArray {
+            val clean = input.trim()
+            val out = ByteArray((clean.length * 3) / 4 + 3)
+            var outPos = 0
+            var buf = 0
+            var bits = 0
+            for (ch in clean) {
+                val code = ch.code
+                if (code >= 128) continue
+                if (ch == '=') break
+                val v = B64_TABLE[code]
+                if (v < 0) continue
+                buf = (buf shl 6) or v
+                bits += 6
+                if (bits >= 8) {
+                    bits -= 8
+                    out[outPos++] = ((buf ushr bits) and 0xFF).toByte()
+                }
+            }
+            return out.copyOf(outPos)
+        }
     }
 }

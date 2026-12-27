@@ -10,10 +10,12 @@ import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.network.GET
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import okhttp3.Response
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import java.util.concurrent.TimeUnit
 
 class AnimeGG : AnimeHttpSource() {
 
@@ -28,6 +30,15 @@ class AnimeGG : AnimeHttpSource() {
 
     private val userAgent =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+    private val noRedirectClient by lazy {
+        client.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .build()
+    }
 
     override fun headersBuilder(): Headers.Builder = super.headersBuilder()
         .set("User-Agent", userAgent)
@@ -320,8 +331,9 @@ class AnimeGG : AnimeHttpSource() {
 
                         val quality = labelRegex.find(obj)?.groupValues?.get(1)?.trim().orEmpty()
                             .ifBlank { "Auto" }
+                        val resolvedUrl = resolveRedirectPreservingReferer(videoUrl, playHeaders)
                         val label = "AnimeGG - $versionTitle ($mirrorTitle) - $quality"
-                        videos.add(Video(videoUrl, label, videoUrl, headers = playHeaders))
+                        videos.add(Video(resolvedUrl, label, resolvedUrl, headers = playHeaders))
                     }
                 }
             }
@@ -333,6 +345,22 @@ class AnimeGG : AnimeHttpSource() {
                     Regex("""(\d+)p""").find(it.quality)?.groupValues?.get(1)?.toIntOrNull() ?: 0
                 },
         )
+    }
+
+    private fun resolveRedirectPreservingReferer(startUrl: String, reqHeaders: Headers): String {
+        val probeHeaders = reqHeaders.newBuilder().set("Range", "bytes=0-0").build()
+        var current = startUrl
+        repeat(4) {
+            val loc = runCatching {
+                noRedirectClient.newCall(GET(current, probeHeaders)).execute().use { res ->
+                    if (res.code in setOf(301, 302, 303, 307, 308)) res.header("Location") else null
+                }
+            }.getOrNull() ?: return current
+            val next = current.toHttpUrlOrNull()?.resolve(loc)?.toString() ?: return current
+            if (next == current) return current
+            current = next
+        }
+        return current
     }
 
     private fun resolveUrl(raw: String): String {

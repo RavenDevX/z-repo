@@ -21,6 +21,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import okhttp3.Response
 import org.jsoup.Jsoup
@@ -55,6 +56,15 @@ class JustAnime : AnimeHttpSource() {
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(10, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private val noRedirectClient by lazy {
+        client.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
             .build()
     }
 
@@ -315,12 +325,33 @@ class JustAnime : AnimeHttpSource() {
                 if (isM3u8) {
                     out.addAll(resolveM3u8Variants(streamUrl, labelPrefix, playHeaders, tracks))
                 } else {
-                    out.add(Video(streamUrl, "$labelPrefix - $q", streamUrl, headers = playHeaders, subtitleTracks = tracks))
+                    val finalUrl = if (streamUrl.contains("animegg.org/play/", ignoreCase = true)) {
+                        resolveRedirectPreservingReferer(streamUrl, playHeaders)
+                    } else {
+                        streamUrl
+                    }
+                    out.add(Video(finalUrl, "$labelPrefix - $q", finalUrl, headers = playHeaders, subtitleTracks = tracks))
                 }
             }
         }
 
         return out
+    }
+
+    private fun resolveRedirectPreservingReferer(startUrl: String, reqHeaders: Headers): String {
+        val probeHeaders = reqHeaders.newBuilder().set("Range", "bytes=0-0").build()
+        var current = startUrl
+        repeat(4) {
+            val loc = runCatching {
+                noRedirectClient.newCall(GET(current, probeHeaders)).execute().use { res ->
+                    if (res.code in setOf(301, 302, 303, 307, 308)) res.header("Location") else null
+                }
+            }.getOrNull() ?: return current
+            val next = current.toHttpUrlOrNull()?.resolve(loc)?.toString() ?: return current
+            if (next == current) return current
+            current = next
+        }
+        return current
     }
 
     private fun buildPlayHeaders(streamUrl: String, customHeaders: JsonObject?): Headers {
