@@ -255,16 +255,38 @@ class AniPM : AnimeHttpSource() {
                             val slug = watchPath.substring(0, split)
                             val betaId = watchPath.substring(split + 1)
                             val masterUrl = "$origin/hls/$betaId-$slug/E${"%04d".format(epInt)}/master.m3u8"
-                            val betaHeaders = headersBuilder()
+                            val betaHeadersBuilder = headersBuilder()
                                 .removeAll("Origin")
                                 .set("Referer", "$origin/")
-                                .build()
-                            resolveM3u8Variants(
-                                masterUrl = masterUrl,
-                                serverLabel = "AniPM - Multi Audio",
-                                videoHeaders = betaHeaders,
-                                tracks = emptyList(),
-                            )
+                            val currentUa = betaHeadersBuilder["User-Agent"].orEmpty()
+                            if (currentUa.isBlank() || currentUa.startsWith("okhttp/", ignoreCase = true)) {
+                                betaHeadersBuilder.set(
+                                    "User-Agent",
+                                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                                )
+                            }
+                            val betaHeaders = betaHeadersBuilder.build()
+                            fastClient.newCall(GET(masterUrl, betaHeaders)).execute().use { masterRes ->
+                                if (!masterRes.isSuccessful) return@supplyAsync emptyList<Video>()
+                                val finalMasterUrl = masterRes.request.url.toString()
+                                val playlistText = masterRes.body?.string().orEmpty().trim()
+                                if (!playlistText.startsWith("#EXTM3U")) return@supplyAsync emptyList<Video>()
+                                val proxyId = BetaM3u8Proxy.register(masterUrl, finalMasterUrl, betaHeaders)
+                                val proxiedUrl = BetaM3u8Proxy.masterUrl(proxyId, finalMasterUrl)
+                                val maxH = Regex("""RESOLUTION=\d+x(\d+)""").findAll(playlistText)
+                                    .mapNotNull { it.groupValues[1].toIntOrNull() }
+                                    .maxOrNull()
+                                val qLabel = if (maxH != null && maxH > 0) "${maxH}p" else "Auto"
+                                listOf(
+                                    Video(
+                                        url = proxiedUrl,
+                                        quality = "AniPM - Multi Audio - $qLabel",
+                                        videoUrl = proxiedUrl,
+                                        headers = betaHeaders,
+                                        subtitleTracks = emptyList(),
+                                    ),
+                                )
+                            }
                         }
                     }.getOrDefault(emptyList())
                 }, videoPool),
