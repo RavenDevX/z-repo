@@ -4,7 +4,7 @@ Aniyomi / AnymeX extension repository (`Beta v1`).
 
 ## Repository URL
 ```text
-https://raw.githubusercontent.com/blackravenbackup-design/z-repo/repo/index.min.json
+https://raw.githubusercontent.com/RavenDevX/z-repo/repo/index.min.json
 ```
 
 ## Legal & Copyright Disclaimer

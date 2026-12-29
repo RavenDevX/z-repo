@@ -14,7 +14,7 @@ data class DomainsConfigDto(
 
 object DomainResolver {
     private const val DOMAINS_URL =
-        "https://raw.githubusercontent.com/blackravenbackup-design/z-repo/main/domains.json"
+        "https://raw.githubusercontent.com/RavenDevX/z-repo/main/domains.json"
 
     private const val DEFAULT_DOMAIN = "https://anikage.cc"
     private const val DEFAULT_PROXY = "https://og.bakayaro.live"

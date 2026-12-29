@@ -14,7 +14,7 @@ data class DomainsConfigDto(
 
 object DomainResolver {
     private const val DOMAINS_URL =
-        "https://raw.githubusercontent.com/blackravenbackup-design/z-repo/main/domains.json"
+        "https://raw.githubusercontent.com/RavenDevX/z-repo/main/domains.json"
 
     private val defaultAnipm = listOf("https://anipm.pk", "https://ani.pm", "https://anipm.cfd", "https://anipm.lat")
     private val defaultReanime = listOf("https://reanime.cz", "https://reanime.wtf", "https://reanime.bz")
