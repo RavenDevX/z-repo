@@ -27,7 +27,7 @@ jobs:
           gradle-version: "8.9"
 
       - name: Build Debug APKs
-        run: gradle :anipm:assembleDebug :reanime:assembleDebug :anikoto:assembleDebug :justanime:assembleDebug :anikage:assembleDebug :animeheaven:assembleDebug :animefrenzy:assembleDebug :animegg:assembleDebug :oneanime:assembleDebug --stacktrace
+        run: gradle :anipm:assembleDebug :reanime:assembleDebug :anikoto:assembleDebug :justanime:assembleDebug :anikage:assembleDebug :animeheaven:assembleDebug :animefrenzy:assembleDebug :animegg:assembleDebug :oneanime:assembleDebug :circleftp:assembleDebug --stacktrace
 
       - name: Prepare Z Repo output
         run: |
@@ -42,6 +42,7 @@ jobs:
           cp animefrenzy/build/outputs/apk/debug/*.apk repo-output/apk/zrepo-en.animefrenzy-beta-v3.apk
           cp animegg/build/outputs/apk/debug/*.apk repo-output/apk/zrepo-en.animegg-beta-v2.apk
           cp oneanime/build/outputs/apk/debug/*.apk repo-output/apk/zrepo-en.oneanime-beta-v2.apk
+          cp circleftp/build/outputs/apk/debug/*.apk repo-output/apk/zrepo-en.circleftp-beta-v1.apk
           cp anipm/src/main/res/mipmap-xxxhdpi/ic_launcher.png repo-output/icon/eu.kanade.tachiyomi.animeextension.en.anipm.png
           cp reanime/src/main/res/mipmap-xxxhdpi/ic_launcher.png repo-output/icon/eu.kanade.tachiyomi.animeextension.en.reanime.png
           cp anikoto/src/main/res/mipmap-xxxhdpi/ic_launcher.png repo-output/icon/eu.kanade.tachiyomi.animeextension.en.anikoto.png
@@ -51,6 +52,7 @@ jobs:
           cp animefrenzy/src/main/res/mipmap-xxxhdpi/ic_launcher.png repo-output/icon/eu.kanade.tachiyomi.animeextension.en.animefrenzy.png
           cp animegg/src/main/res/mipmap-xxxhdpi/ic_launcher.png repo-output/icon/eu.kanade.tachiyomi.animeextension.en.animegg.png
           cp oneanime/src/main/res/mipmap-xxxhdpi/ic_launcher.png repo-output/icon/eu.kanade.tachiyomi.animeextension.en.oneanime.png
+          cp circleftp/src/main/res/mipmap-xxxhdpi/ic_launcher.png repo-output/icon/eu.kanade.tachiyomi.animeextension.en.circleftp.png
           cat << 'EOF' > repo-output/index.min.json
           [
             {"name":"Z Repo: AniPM","pkg":"eu.kanade.tachiyomi.animeextension.en.anipm","apk":"zrepo-en.anipm-beta-v16.apk","lang":"en","code":16,"version":"1.0-beta.16","nsfw":0,"sources":[{"name":"AniPM","lang":"en","id":"anipm","baseUrl":"https://anipm.pk"}]},
@@ -61,7 +63,8 @@ jobs:
             {"name":"Z Repo: AnimeHeaven","pkg":"eu.kanade.tachiyomi.animeextension.en.animeheaven","apk":"zrepo-en.animeheaven-beta-v1.apk","lang":"en","code":1,"version":"1.0-beta.1","nsfw":0,"sources":[{"name":"AnimeHeaven","lang":"en","id":"animeheaven","baseUrl":"https://animeheaven.me"}]},
             {"name":"Z Repo: AnimeFrenzy","pkg":"eu.kanade.tachiyomi.animeextension.en.animefrenzy","apk":"zrepo-en.animefrenzy-beta-v3.apk","lang":"en","code":3,"version":"1.0-beta.3","nsfw":0,"sources":[{"name":"AnimeFrenzy","lang":"en","id":"animefrenzy","baseUrl":"https://animefrenzy.cc"}]},
             {"name":"Z Repo: AnimeGG","pkg":"eu.kanade.tachiyomi.animeextension.en.animegg","apk":"zrepo-en.animegg-beta-v2.apk","lang":"en","code":2,"version":"1.0-beta.2","nsfw":0,"sources":[{"name":"AnimeGG","lang":"en","id":"animegg","baseUrl":"https://www.animegg.org"}]},
-            {"name":"Z Repo: 1Anime","pkg":"eu.kanade.tachiyomi.animeextension.en.oneanime","apk":"zrepo-en.oneanime-beta-v2.apk","lang":"en","code":2,"version":"1.0-beta.2","nsfw":0,"sources":[{"name":"1Anime","lang":"en","id":"oneanime","baseUrl":"https://1anime.app"}]}
+            {"name":"Z Repo: 1Anime","pkg":"eu.kanade.tachiyomi.animeextension.en.oneanime","apk":"zrepo-en.oneanime-beta-v2.apk","lang":"en","code":2,"version":"1.0-beta.2","nsfw":0,"sources":[{"name":"1Anime","lang":"en","id":"oneanime","baseUrl":"https://1anime.app"}]},
+            {"name":"Z Repo: CircleFTP","pkg":"eu.kanade.tachiyomi.animeextension.en.circleftp","apk":"zrepo-en.circleftp-beta-v1.apk","lang":"en","code":1,"version":"1.0-beta.1","nsfw":0,"sources":[{"name":"CircleFTP","lang":"en","id":"circleftp","baseUrl":"http://new.circleftp.net"}]}
           ]
           EOF
 
