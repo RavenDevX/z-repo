@@ -12,8 +12,8 @@ android {
         applicationId = "eu.kanade.tachiyomi.animeextension.en.circleftp"
         minSdk = 21
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.0-beta.2"
+        versionCode = 3
+        versionName = "1.0-beta.3"
 
         manifestPlaceholders += mapOf(
             "appName" to "Z Repo: CircleFTP",
