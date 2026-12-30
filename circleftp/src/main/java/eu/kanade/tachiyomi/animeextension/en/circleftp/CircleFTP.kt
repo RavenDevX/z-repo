@@ -20,6 +20,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import okhttp3.Response
 import rx.Observable
+import java.io.IOException
 
 class CircleFTP : AnimeHttpSource() {
 
@@ -55,21 +56,102 @@ class CircleFTP : AnimeHttpSource() {
 
     override fun popularAnimeRequest(page: Int): Request {
         DomainResolver.ensureLoaded()
-        return GET("$apiUrl/posts?limit=30&page=$page&category=21", headers)
+        val safePage = page.coerceAtLeast(1)
+        return GET("$apiUrl/posts?limit=30&page=$safePage&category=21&order=desc", headers)
     }
 
-    override fun popularAnimeParse(response: Response): AnimesPage {
-        val body = response.body?.string().orEmpty()
-        if (body.isBlank()) return AnimesPage(emptyList(), false)
-        val root = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull()
-            ?: return AnimesPage(emptyList(), false)
+    override fun popularAnimeParse(response: Response): AnimesPage = parsePostsPage(response)
 
-        val items = (root["posts"] as? JsonArray).orEmpty().mapNotNull { el ->
+    // =============================== Latest ===============================
+
+    override fun latestUpdatesRequest(page: Int): Request {
+        DomainResolver.ensureLoaded()
+        val safePage = page.coerceAtLeast(1)
+        return GET("$apiUrl/posts?limit=30&page=$safePage&order=desc", headers)
+    }
+
+    override fun latestUpdatesParse(response: Response): AnimesPage = parsePostsPage(response)
+
+    // =============================== Search ===============================
+
+    override fun searchAnimeRequest(page: Int, query: String, filters: AnimeFilterList): Request {
+        DomainResolver.ensureLoaded()
+        val safePage = page.coerceAtLeast(1)
+
+        var category = ""
+        var order = "desc"
+        filters.forEach { filter ->
+            when (filter) {
+                is CategoryFilter -> category = filter.toUriPart()
+                is SortFilter -> order = filter.toUriPart()
+                else -> {}
+            }
+        }
+
+        val builder = "$apiUrl/posts".toHttpUrl().newBuilder()
+            .addQueryParameter("limit", "30")
+            .addQueryParameter("page", safePage.toString())
+            .addQueryParameter("order", order)
+
+        val trimmed = query.trim()
+        if (trimmed.isNotEmpty()) {
+            builder.addQueryParameter("searchTerm", trimmed)
+        }
+
+        if (category.isNotBlank()) {
+            builder.addQueryParameter("category", category)
+        }
+
+        return GET(builder.build(), headers)
+    }
+
+    override fun searchAnimeParse(response: Response): AnimesPage {
+        val reqUrl = response.request.url
+        val hasSearchTerm = !reqUrl.queryParameter("searchTerm").isNullOrBlank()
+        val filterCategoryId = reqUrl.queryParameter("category")?.takeIf { it.isNotBlank() }
+        // CircleFTP ignores category= when searchTerm= is present, so apply it client-side in that case.
+        return parsePostsPage(
+            response = response,
+            requireCategoryId = if (hasSearchTerm) filterCategoryId else null,
+        )
+    }
+
+    private fun parsePostsPage(
+        response: Response,
+        requireCategoryId: String? = null,
+    ): AnimesPage {
+        if (!response.isSuccessful) {
+            throw IOException("CircleFTP HTTP ${response.code} for ${response.request.url}")
+        }
+        val body = response.body?.string().orEmpty()
+        if (body.isBlank()) {
+            throw IOException("CircleFTP returned an empty response")
+        }
+        val root = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull()
+            ?: throw IOException("CircleFTP returned invalid JSON")
+
+        val posts = root["posts"] as? JsonArray
+            ?: throw IOException("CircleFTP response missing posts list")
+
+        val items = posts.mapNotNull { el ->
             val obj = el as? JsonObject ?: return@mapNotNull null
+
+            // Skip non-video entries (APKs, firmware, games, software, comics).
+            val postType = obj.str("type").orEmpty()
+            if (postType != "singleVideo" && postType != "series") return@mapNotNull null
+
+            if (requireCategoryId != null) {
+                val catIds = (obj["categories"] as? JsonArray)
+                    ?.mapNotNull { (it as? JsonObject)?.str("id") }
+                    .orEmpty()
+                if (requireCategoryId !in catIds) return@mapNotNull null
+            }
+
             val id = obj.str("id") ?: return@mapNotNull null
-            val title = cleanTitle(obj.str("name")?.ifBlank { obj.str("title").orEmpty() } ?: obj.str("title").orEmpty())
+            val title = pickTitle(obj.str("name"), obj.str("title"))
             if (title.isBlank()) return@mapNotNull null
             val cover = coverUrl(obj.str("image") ?: obj.str("imageSm"))
+
             SAnime.create().apply {
                 url = "/content/$id"
                 this.title = title
@@ -83,42 +165,6 @@ class CircleFTP : AnimeHttpSource() {
         return AnimesPage(items, active < pages)
     }
 
-    // =============================== Latest ===============================
-
-    override fun latestUpdatesRequest(page: Int): Request {
-        DomainResolver.ensureLoaded()
-        return GET("$apiUrl/posts?limit=30&page=$page", headers)
-    }
-
-    override fun latestUpdatesParse(response: Response): AnimesPage = popularAnimeParse(response)
-
-    // =============================== Search ===============================
-
-    override fun searchAnimeRequest(page: Int, query: String, filters: AnimeFilterList): Request {
-        DomainResolver.ensureLoaded()
-        val builder = "$apiUrl/posts".toHttpUrl().newBuilder()
-            .addQueryParameter("limit", "30")
-            .addQueryParameter("page", page.toString())
-
-        val trimmed = query.trim()
-        if (trimmed.isNotEmpty()) {
-            builder.addQueryParameter("searchTerm", trimmed)
-        }
-
-        val category = filters.filterIsInstance<CategoryFilter>()
-            .firstOrNull()
-            ?.toUriPart()
-            .orEmpty()
-
-        if (category.isNotBlank()) {
-            builder.addQueryParameter("category", category)
-        }
-
-        return GET(builder.build(), headers)
-    }
-
-    override fun searchAnimeParse(response: Response): AnimesPage = popularAnimeParse(response)
-
     // ============================== Details ===============================
 
     override fun animeDetailsRequest(anime: SAnime): Request {
@@ -130,23 +176,22 @@ class CircleFTP : AnimeHttpSource() {
     override fun animeDetailsParse(response: Response): SAnime {
         val id = extractId(response.request.url.toString())
         val post = parsePostDetail(response)
-            ?: throw Exception("Failed to parse CircleFTP post $id")
 
-        val displayTitle = cleanTitle(
-            post.str("name")?.ifBlank { post.str("title").orEmpty() }
-                ?: post.str("title").orEmpty(),
-        ).ifBlank { "Item #$id" }
+        val displayTitle = pickTitle(post.str("name"), post.str("title"))
+            .ifBlank { "Item #$id" }
 
         val categories = (post["categories"] as? JsonArray)
             ?.mapNotNull { (it as? JsonObject)?.str("name")?.takeIf(String::isNotBlank) }
             .orEmpty()
 
-        val year = post.str("year")?.takeIf(String::isNotBlank)
-        val quality = post.str("quality")?.takeIf(String::isNotBlank)
-        val tags = post.str("tags")?.takeIf(String::isNotBlank)
+        val synopsis = post.str("metaData")?.trim()?.takeIf { it.isNotBlank() }
+        val year = post.str("year")?.trim()?.takeIf { it.isNotBlank() }
+        val quality = post.str("quality")?.trim()?.takeIf { it.isNotBlank() }
+        val tags = post.str("tags")?.trim()?.takeIf { it.isNotBlank() }
         val postType = post.str("type").orEmpty()
 
         val desc = buildString {
+            if (synopsis != null) append("$synopsis\n\n")
             if (year != null) append("Year: $year\n")
             if (quality != null) append("Quality: $quality\n")
             if (tags != null) append("Tags: $tags")
@@ -173,14 +218,11 @@ class CircleFTP : AnimeHttpSource() {
     override fun episodeListParse(response: Response): List<SEpisode> {
         val id = extractId(response.request.url.toString())
         val post = parsePostDetail(response)
-            ?: throw Exception("Failed to parse CircleFTP post $id")
 
-        val displayTitle = cleanTitle(
-            post.str("name")?.ifBlank { post.str("title").orEmpty() }
-                ?: post.str("title").orEmpty(),
-        ).ifBlank { "Item #$id" }
+        val displayTitle = pickTitle(post.str("name"), post.str("title"))
+            .ifBlank { "Item #$id" }
         val postType = post.str("type").orEmpty()
-        val quality = post.str("quality")?.takeIf(String::isNotBlank)
+        val quality = post.str("quality")?.trim()?.takeIf { it.isNotBlank() }
         val content: JsonElement? = post["content"]
 
         if (postType == "singleVideo" || (content is JsonPrimitive && content.isString)) {
@@ -239,7 +281,11 @@ class CircleFTP : AnimeHttpSource() {
                     Regex("""[Ee](\d+)""").find(cleanedEpTitle)?.groupValues?.getOrNull(1)?.toFloatOrNull()
                         ?: epCounter.toFloat()
                 }
-                val finalEpNum = if (usedNumbers.add(parsedEpNum)) parsedEpNum else epCounter.toFloat().also { usedNumbers.add(it) }
+                val finalEpNum = if (usedNumbers.add(parsedEpNum)) {
+                    parsedEpNum
+                } else {
+                    epCounter.toFloat().also { usedNumbers.add(it) }
+                }
 
                 episodes.add(
                     SEpisode.create().apply {
@@ -292,6 +338,7 @@ class CircleFTP : AnimeHttpSource() {
 
     override fun getFilterList(): AnimeFilterList = AnimeFilterList(
         CategoryFilter(),
+        SortFilter(),
     )
 
     private open class UriPartFilter(displayName: String, val vals: Array<Pair<String, String>>) :
@@ -303,21 +350,47 @@ class CircleFTP : AnimeHttpSource() {
         "Category",
         arrayOf(
             "All (Latest)" to "",
-            "Anime Series" to "21",
+            "English & Foreign Anime Series" to "21",
             "Animation Movies" to "1",
             "Animation Dubbed Movies" to "20",
             "English Movies" to "6",
-            "TV Series" to "9",
-            "Dubbed TV Series" to "22",
+            "English & Foreign Hindi Dubbed Movies" to "7",
+            "Foreign Language Movies" to "8",
+            "Hindi Movies" to "2",
+            "South Indian Movies" to "4",
+            "South Indian Dubbed Movie" to "3",
+            "English & Foreign TV Series" to "9",
+            "Dubbed TV Series & Shows" to "22",
+            "Hindi TV Serials" to "5",
+            "Indian TV Show" to "238",
+            "Documentary" to "85",
+            "Featured Post" to "80",
+            "English & Hindi Awards Shows" to "251",
+            "WWE" to "15",
+            "Others" to "250",
+        ),
+    )
+
+    private class SortFilter : UriPartFilter(
+        "Sort",
+        arrayOf(
+            "Newest First" to "desc",
+            "Oldest First" to "asc",
         ),
     )
 
     // ============================== Helpers ===============================
 
-    private fun parsePostDetail(response: Response): JsonObject? {
+    private fun parsePostDetail(response: Response): JsonObject {
+        if (!response.isSuccessful) {
+            throw IOException("CircleFTP HTTP ${response.code} for ${response.request.url}")
+        }
         val body = response.body?.string().orEmpty()
-        if (body.isBlank()) return null
+        if (body.isBlank()) {
+            throw IOException("CircleFTP returned an empty response")
+        }
         return runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull()
+            ?: throw IOException("CircleFTP returned invalid JSON")
     }
 
     private fun extractId(raw: String): String =
@@ -335,6 +408,16 @@ class CircleFTP : AnimeHttpSource() {
     }
 
     private fun sanitizeStreamUrl(raw: String): String = raw.trim().replace(" ", "%20")
+
+    private fun pickTitle(rawName: String?, rawTitle: String?): String {
+        val name = cleanTitle(rawName.orEmpty())
+        val title = cleanTitle(rawTitle.orEmpty())
+        return if (name.isBlank() || (name.endsWith(" &") && title.length > name.length)) {
+            title
+        } else {
+            name
+        }
+    }
 
     private fun cleanTitle(raw: String): String = raw
         .replace("& 038;", "&")
